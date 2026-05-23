@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="description" content="Redimensiona imágenes con precisión, modo relleno/ajuste, descarga múltiple en ZIP. PWA lista para usar offline.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/icon-512.png">
+  <title>Redimensionador PRO · PWA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+  <style>
+    .checkerboard { background-color: #e2e8f0; background-image: linear-gradient(45deg, #cbd5e1 25%, transparent 25%), linear-gradient(-45deg, #cbd5e1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #cbd5e1 75%), linear-gradient(-45deg, transparent 75%, #cbd5e1 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0px; }
+    .dark .checkerboard { background-color: #1e293b; background-image: linear-gradient(45deg, #334155 25%, transparent 25%), linear-gradient(-45deg, #334155 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #334155 75%), linear-gradient(-45deg, transparent 75%, #334155 75%); }
+    body { transition: background-color 0.2s; }
+  </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col">
+
+<header class="border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm sticky top-0 z-10 py-3 px-4 md:px-6 flex justify-between items-center">
+  <div class="flex items-center gap-3">
+    <div class="bg-indigo-600 text-white p-2 rounded-xl"><i data-lucide="crop" class="w-5 h-5"></i></div>
+    <div><h1 class="font-bold text-lg">Redimensionador PRO</h1><p class="text-xs">PWA · Alta calidad · Descarga múltiple</p></div>
+  </div>
+  <div class="flex gap-2">
+    <button id="installBtn" class="hidden bg-indigo-600 text-white text-xs px-3 py-1 rounded-full shadow">Instalar App</button>
+    <button id="themeToggle" class="p-2 rounded-lg hover:bg-slate-100"><i data-lucide="sun" id="sunIcon" class="w-5 h-5 hidden"></i><i data-lucide="moon" id="moonIcon" class="w-5 h-5"></i></button>
+  </div>
+</header>
+
+<main class="flex-1 max-w-6xl w-full mx-auto p-4 md:p-6 flex flex-col xl:flex-row gap-6">
+  <div class="w-full xl:w-5/12 flex flex-col gap-5">
+    <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-indigo-500 bg-white dark:bg-slate-950 rounded-2xl p-6 text-center cursor-pointer transition-all flex flex-col items-center justify-center min-h-[180px]">
+      <input type="file" id="fileInput" class="hidden" accept="image/*">
+      <div id="uploadPrompt" class="flex flex-col items-center gap-2">
+        <div class="p-3 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 rounded-full"><i data-lucide="image-plus" class="w-7 h-7"></i></div>
+        <p class="font-medium text-sm">Arrastra o haz clic</p>
+        <p class="text-xs">PNG, JPG, WEBP</p>
+      </div>
+      <div id="fileSelectedInfo" class="hidden flex flex-col items-center gap-2">
+        <div class="p-2 bg-emerald-50 text-emerald-600 rounded-full"><i data-lucide="check-circle" class="w-6 h-6"></i></div>
+        <p id="fileName" class="font-mono text-sm truncate max-w-[200px] bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded"></p>
+        <button id="changeFileBtn" class="text-xs text-indigo-600 hover:underline">Cambiar imagen</button>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-950 rounded-2xl p-5 border shadow-sm">
+      <h2 class="font-bold flex gap-2 border-b pb-2 mb-3"><i data-lucide="sliders" class="w-4 h-4 text-indigo-500"></i> Modo de escalado</h2>
+      <div class="flex gap-3">
+        <button id="modeFill" class="mode-btn flex-1 py-2 rounded-lg border-2 border-indigo-600 bg-indigo-50/30 text-indigo-700 text-xs font-medium flex justify-center gap-1"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> Rellenar</button>
+        <button id="modeFit" class="mode-btn flex-1 py-2 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-medium flex justify-center gap-1"><i data-lucide="expand" class="w-3.5 h-3.5"></i> Ajustar</button>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-950 rounded-2xl p-5 border shadow-sm">
+      <h2 class="font-bold flex gap-2 border-b pb-2 mb-3"><i data-lucide="palette" class="w-4 h-4 text-pink-500"></i> Calidad</h2>
+      <div class="flex gap-3"><label class="flex items-center gap-2"><input type="radio" name="format" value="png" checked> PNG</label><label class="flex items-center gap-2"><input type="radio" name="format" value="jpg"> JPEG</label></div>
+      <div id="qualityControl" class="hidden mt-2"><div class="flex justify-between text-xs"><span>Calidad</span><span id="qualityValue">92%</span></div><input type="range" id="jpegQuality" min="80" max="100" value="92" step="1" class="w-full"></div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-950 rounded-2xl p-5 border shadow-sm">
+      <div class="flex justify-between items-center mb-3"><h2 class="font-bold flex gap-2"><i data-lucide="layers" class="w-4 h-4 text-indigo-500"></i> Descarga múltiple</h2><button id="addSizeBtn" class="text-xs bg-indigo-100 px-3 py-1 rounded-full flex gap-1"><i data-lucide="plus" class="w-3 h-3"></i> Añadir</button></div>
+      <div id="sizesList" class="space-y-3 max-h-[320px] overflow-y-auto"></div>
+      <button id="downloadAllZipBtn" class="w-full mt-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl flex items-center justify-center gap-2"><i data-lucide="archive" class="w-4 h-4"></i> Descargar ZIP</button>
+    </div>
+  </div>
+
+  <div class="w-full xl:w-7/12 flex flex-col gap-4">
+    <div class="bg-white dark:bg-slate-950 border rounded-2xl p-5 shadow-sm">
+      <div class="flex justify-between mb-4"><h3 class="font-bold flex gap-2"><i data-lucide="eye" class="w-4 h-4 text-emerald-500"></i> Vista previa</h3><span id="previewSizeLabel" class="text-xs bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-full font-mono">192x192</span></div>
+      <div class="flex-1 min-h-[280px] flex items-center justify-center checkerboard border rounded-xl p-3">
+        <div id="emptyPreview" class="text-slate-400 flex flex-col items-center gap-2"><i data-lucide="image-off" class="w-10 h-10"></i><p>Imagen no cargada</p></div>
+        <img id="exportableImage" class="max-w-full max-h-[320px] object-contain rounded-sm shadow-lg hidden" alt="Preview">
+      </div>
+      <canvas id="outputCanvas" class="hidden"></canvas>
+      <div class="mt-6">
+        <button id="downloadSingleBtn" disabled class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"><i data-lucide="download" class="w-5 h-5"></i> Descargar esta imagen</button>
+      </div>
+    </div>
+  </div>
+</main>
+<div id="toast" class="fixed bottom-5 right-5 bg-slate-800 text-white px-4 py-2 rounded-xl shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 flex items-center gap-2 text-sm z-50 pointer-events-none"><i data-lucide="check-circle" class="w-5 h-5 text-emerald-400"></i><span id="toastMessage"></span></div>
+
+<script>
+(function(){
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const uploadPrompt = document.getElementById('uploadPrompt');
+  const fileSelectedInfo = document.getElementById('fileSelectedInfo');
+  const fileNameElem = document.getElementById('fileName');
+  const changeFileBtn = document.getElementById('changeFileBtn');
+  const modeFill = document.getElementById('modeFill');
+  const modeFit = document.getElementById('modeFit');
+  const emptyPreview = document.getElementById('emptyPreview');
+  const outputCanvas = document.getElementById('outputCanvas');
+  const exportableImage = document.getElementById('exportableImage');
+  const previewSizeLabel = document.getElementById('previewSizeLabel');
+  const downloadSingleBtn = document.getElementById('downloadSingleBtn');
+  const sizesContainer = document.getElementById('sizesList');
+  const addSizeBtn = document.getElementById('addSizeBtn');
+  const downloadAllZipBtn = document.getElementById('downloadAllZipBtn');
+  const toast = document.getElementById('toast');
+  const toastMsg = document.getElementById('toastMessage');
+  const radioPng = document.querySelector('input[value="png"]');
+  const radioJpg = document.querySelector('input[value="jpg"]');
+  const qualityControl = document.getElementById('qualityControl');
+  const qualitySlider = document.getElementById('jpegQuality');
+  const qualityValue = document.getElementById('qualityValue');
+  
+  let originalImage = null;
+  let currentMode = 'fill';
+  let sizeItems = [];
+  let nextId = 1;
+  let currentFormat = 'png';
+  let jpegQualityNum = 92;
+  
+  function showToast(msg) { toastMsg.innerText = msg; toast.classList.remove('opacity-0','translate-y-20'); toast.classList.add('opacity-100','translate-y-0'); setTimeout(()=>{ toast.classList.remove('opacity-100','translate-y-0'); toast.classList.add('opacity-0','translate-y-20'); },2500); }
+  function refreshIcons() { if(window.lucide) lucide.createIcons(); }
+  
+  async function generateImageBlob(width,height,mode,format,quality){
+    return new Promise((resolve,reject)=>{
+      if(!originalImage) reject('No image');
+      const canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0,0,width,height);
+      const imgW = originalImage.naturalWidth, imgH = originalImage.naturalHeight;
+      const imgRatio = imgW/imgH, canvasRatio = width/height;
+      let dx=0,dy=0,dw=width,dh=height;
+      if(mode==='fill'){
+        if(imgRatio > canvasRatio){ dh = height; dw = height * imgRatio; dx = (width - dw)/2; }
+        else{ dw = width; dh = width / imgRatio; dy = (height - dh)/2; }
+      } else {
+        if(imgRatio > canvasRatio){ dw = width; dh = width / imgRatio; dy = (height - dh)/2; }
+        else{ dh = height; dw = height * imgRatio; dx = (width - dw)/2; }
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(originalImage, dx, dy, dw, dh);
+      if(format === 'png') canvas.toBlob(blob => blob ? resolve(blob) : reject(), 'image/png');
+      else canvas.toBlob(blob => blob ? resolve(blob) : reject(), 'image/jpeg', Math.min(1, quality/100));
+    });
+  }
+  
+  async function updatePreview(){
+    if(!originalImage || sizeItems.length === 0){
+      exportableImage.classList.add('hidden');
+      emptyPreview.classList.remove('hidden');
+      downloadSingleBtn.disabled = true;
+      return;
+    }
+    const first = sizeItems[0];
+    previewSizeLabel.innerText = `${first.width} x ${first.height} px`;
+    try{
+      const blob = await generateImageBlob(first.width, first.height, currentMode, 'png', 100);
+      const url = URL.createObjectURL(blob);
+      exportableImage.src = url;
+      exportableImage.classList.remove('hidden');
+      emptyPreview.classList.add('hidden');
+      downloadSingleBtn.disabled = false;
+      exportableImage.onload = () => URL.revokeObjectURL(url);
+    }catch(e){ showToast('Error en vista previa'); }
+  }
+  
+  async function downloadSingle(){
+    if(!originalImage || sizeItems.length===0) return;
+    const first = sizeItems[0];
+    const ext = currentFormat==='png'?'png':'jpg';
+    const quality = currentFormat==='png'?100:jpegQualityNum;
+    try{
+      const blob = await generateImageBlob(first.width, first.height, currentMode, currentFormat, quality);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.download = `imagen_${first.width}x${first.height}.${ext}`;
+      a.href = url;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Descargada ${ext.toUpperCase()} calidad ${quality}%`);
+    }catch(e){ showToast('Error al generar'); }
+  }
+  
+  async function downloadAllZip(){
+    if(!originalImage || sizeItems.length===0){ showToast('No hay imagen o tamaños'); return; }
+    const zip = new JSZip();
+    let success=0, errors=0;
+    const ext = currentFormat==='png'?'png':'jpg';
+    const quality = currentFormat==='png'?100:jpegQualityNum;
+    showToast('Generando...');
+    for(const item of sizeItems){
+      try{
+        const blob = await generateImageBlob(item.width, item.height, currentMode, currentFormat, quality);
+        zip.file(`imagen_${item.width}x${item.height}.${ext}`, blob);
+        success++;
+      }catch(e){ errors++; }
+    }
+    if(success===0){ showToast('Error'); return; }
+    const content = await zip.generateAsync({type:'blob'});
+    saveAs(content, `imagenes_${success}_tamaños_${ext}.zip`);
+    showToast(`ZIP con ${success} imágenes`);
+  }
+  
+  function addSizeEntry(w=192,h=192){
+    const id = nextId++;
+    const div = document.createElement('div');
+    div.className = 'size-item flex gap-2 items-center bg-slate-50 dark:bg-slate-900/60 p-2 rounded-xl border';
+    div.innerHTML = `
+      <div class="flex-1 grid grid-cols-2 gap-2">
+        <input type="number" value="${w}" min="8" max="4000" class="size-width w-full px-2 py-1 border rounded-lg bg-white dark:bg-slate-800 text-sm text-center">
+        <input type="number" value="${h}" min="8" max="4000" class="size-height w-full px-2 py-1 border rounded-lg bg-white dark:bg-slate-800 text-sm text-center">
+      </div>
+      <button class="remove-size-btn p-1.5 bg-red-100 dark:bg-red-900/30 text-red-600 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+    `;
+    const wInp = div.querySelector('.size-width');
+    const hInp = div.querySelector('.size-height');
+    const rm = div.querySelector('.remove-size-btn');
+    const update = () => {
+      let nw = Math.min(4000, Math.max(8, parseInt(wInp.value)||64));
+      let nh = Math.min(4000, Math.max(8, parseInt(hInp.value)||64));
+      const idx = sizeItems.findIndex(i=>i.domId===id);
+      if(idx !== -1){ sizeItems[idx].width = nw; sizeItems[idx].height = nh; wInp.value = nw; hInp.value = nh; }
+      if(sizeItems[0]?.domId === id) updatePreview();
+    };
+    wInp.addEventListener('input', update);
+    hInp.addEventListener('input', update);
+    rm.addEventListener('click', () => {
+      div.remove();
+      const idx = sizeItems.findIndex(i=>i.domId===id);
+      if(idx !== -1) sizeItems.splice(idx,1);
+      if(sizeItems.length === 0) addSizeEntry(192,192);
+      else updatePreview();
+      refreshIcons();
+    });
+    sizesContainer.appendChild(div);
+    sizeItems.push({domId:id, width:w, height:h});
+    refreshIcons();
+    updatePreview();
+  }
+  
+  function initDefaultSizes(){ sizesContainer.innerHTML=''; sizeItems=[]; addSizeEntry(192,192); addSizeEntry(512,512); nextId=3; }
+  
+  function handleImageFile(file){
+    if(!file.type.startsWith('image/')){ showToast('Archivo no válido'); return; }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        originalImage = img;
+        fileNameElem.innerText = file.name.length>35?file.name.slice(0,32)+'...':file.name;
+        uploadPrompt.classList.add('hidden');
+        fileSelectedInfo.classList.remove('hidden');
+        if(sizeItems.length===0) initDefaultSizes();
+        updatePreview();
+        showToast(`✅ ${file.name} cargada`);
+        refreshIcons();
+      };
+      img.onerror = () => { showToast('Error al cargar imagen'); originalImage=null; updatePreview(); };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+  
+  dropZone.addEventListener('click',()=>fileInput.click());
+  fileInput.addEventListener('change',e=>{ if(e.target.files?.[0]) handleImageFile(e.target.files[0]); });
+  changeFileBtn.addEventListener('click',e=>{ e.stopPropagation(); fileInput.click(); });
+  ['dragenter','dragover'].forEach(ev=>dropZone.addEventListener(ev,e=>{ e.preventDefault(); dropZone.classList.add('border-indigo-500','bg-indigo-50/10'); }));
+  ['dragleave','drop'].forEach(ev=>dropZone.addEventListener(ev,e=>{ e.preventDefault(); dropZone.classList.remove('border-indigo-500','bg-indigo-50/10'); }));
+  dropZone.addEventListener('drop',e=>{ e.preventDefault(); if(e.dataTransfer.files?.[0]) handleImageFile(e.dataTransfer.files[0]); });
+  
+  function setMode(mode){
+    currentMode = mode;
+    if(mode==='fill'){
+      modeFill.className = 'mode-btn flex-1 py-2 rounded-lg border-2 border-indigo-600 bg-indigo-50/30 text-indigo-700 text-xs font-medium flex justify-center gap-1';
+      modeFit.className = 'mode-btn flex-1 py-2 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-medium flex justify-center gap-1';
+    } else {
+      modeFill.className = 'mode-btn flex-1 py-2 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-medium flex justify-center gap-1';
+      modeFit.className = 'mode-btn flex-1 py-2 rounded-lg border-2 border-indigo-600 bg-indigo-50/30 text-indigo-700 text-xs font-medium flex justify-center gap-1';
+    }
+    updatePreview();
+  }
+  modeFill.addEventListener('click',()=>setMode('fill'));
+  modeFit.addEventListener('click',()=>setMode('fit'));
+  
+  function updateFormatUI(){
+    if(radioJpg.checked){ currentFormat='jpg'; qualityControl.classList.remove('hidden'); jpegQualityNum = parseInt(qualitySlider.value); qualityValue.innerText = jpegQualityNum+'%'; }
+    else{ currentFormat='png'; qualityControl.classList.add('hidden'); }
+  }
+  radioPng.addEventListener('change', updateFormatUI);
+  radioJpg.addEventListener('change', updateFormatUI);
+  qualitySlider.addEventListener('input',()=>{ jpegQualityNum = parseInt(qualitySlider.value); qualityValue.innerText = jpegQualityNum+'%'; });
+  updateFormatUI();
+  
+  downloadSingleBtn.addEventListener('click', downloadSingle);
+  downloadAllZipBtn.addEventListener('click', downloadAllZip);
+  addSizeBtn.addEventListener('click',()=>addSizeEntry(256,256));
+  
+  const themeBtn = document.getElementById('themeToggle'), sunIcon = document.getElementById('sunIcon'), moonIcon = document.getElementById('moonIcon');
+  function setTheme(isDark){ if(isDark){ document.documentElement.classList.add('dark'); sunIcon.classList.remove('hidden'); moonIcon.classList.add('hidden'); }else{ document.documentElement.classList.remove('dark'); sunIcon.classList.add('hidden'); moonIcon.classList.remove('hidden'); } }
+  if(window.matchMedia?.('(prefers-color-scheme: dark)').matches) setTheme(true); else setTheme(false);
+  themeBtn.addEventListener('click',()=>setTheme(!document.documentElement.classList.contains('dark')));
+  
+  initDefaultSizes();
+  refreshIcons();
+  updatePreview();
+  
+  let deferredPrompt;
+  const installBtn = document.getElementById('installBtn');
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    installBtn.classList.remove('hidden');
+  });
+  installBtn.addEventListener('click', async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') console.log('Instalación aceptada');
+      deferredPrompt = null;
+      installBtn.classList.add('hidden');
+    }
+  });
+  
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('/sw.js').then(reg => {
+      console.log('SW registrado', reg);
+      reg.onupdatefound = () => {
+        const installingWorker = reg.installing;
+        installingWorker.onstatechange = () => {
+          if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            showToast('Nueva versión disponible. Actualiza la página.');
+          }
+        };
+      };
+    }).catch(err => console.error('SW error', err));
+  }
+})();
+</script>
+</body>
+</html>
